@@ -23,7 +23,14 @@ import engine
 # Two tiers. READ: cheap, fast extraction into fixed schemas. REASON: the Case Agent that plans its own
 # investigation with tools and writes the legal papers. Each list falls back left to right.
 READ = os.environ.get("GEMINI_READ_MODELS", "gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.8-flash").split(",")
-REASON = os.environ.get("GEMINI_REASON_MODELS", "gemini-4-argon,gemini-3.8-flash").split(",")
+# gemini-4-argon is retired on 15 Dec 2026 (Google redirects it to gemini-4-carbon); name Carbon directly.
+REASON = os.environ.get("GEMINI_REASON_MODELS", "gemini-4-carbon,gemini-3.8-flash").split(",")
+# Carbon can think longer than Argon on hard cases, so the REASON tier gets more time before falling back.
+REASON_WAIT_S = int(os.environ.get("GEMINI_REASON_WAIT_S", "180"))
+READ_WAIT_S = 45
+# Google's advice for Carbon: thinking medium (default) or low for latency-sensitive work.
+AGENT_THINKING = os.environ.get("GEMINI_AGENT_THINKING", "medium")
+DRAFT_THINKING = os.environ.get("GEMINI_DRAFT_THINKING", "low")
 MAX_BYTES = 10 * 1024 * 1024
 MAGIC = {b"%PDF": "application/pdf", b"\x89PNG": "image/png", b"\xff\xd8\xff": "image/jpeg"}
 HERE = Path(__file__).parent
@@ -162,6 +169,13 @@ def is_auth_error(e):
     return code in (401, 403) or (code == 400 and "api key" in str(e).lower())
 
 
+def thinking(model, level):
+    """thinking_level is a Gemini 4 control; older fallback models keep their own defaults."""
+    if model.startswith("gemini-4") and level:
+        return types.ThinkingConfig(thinking_level=level.upper())
+    return None
+
+
 def ai_failed(errors):
     if errors and all(is_auth_error(e) for e in errors):
         return HTTPException(502, "The AI service rejected the bank's credentials. Check the Gemini API key or Vertex AI access.")
@@ -169,13 +183,16 @@ def ai_failed(errors):
 
 
 async def ask(parts, schema, system, models=READ):
-    # a slow model must not hang the case: give up after 90 s and try the next one
-    cfg = types.GenerateContentConfig(system_instruction=system, temperature=0, http_options=types.HttpOptions(timeout=110_000),
-                                      response_mime_type="application/json", response_schema=schema)
+    # a slow model must not hang the case: give up after the tier's wait and try the next one
+    wait = REASON_WAIT_S if models is REASON else READ_WAIT_S
     errors = []
     for model in models:
+        cfg = types.GenerateContentConfig(system_instruction=system, temperature=0,
+                                          http_options=types.HttpOptions(timeout=(wait + 10) * 1000),
+                                          thinking_config=thinking(model, DRAFT_THINKING) if models is REASON else None,
+                                          response_mime_type="application/json", response_schema=schema)
         try:
-            r = await asyncio.wait_for(client.aio.models.generate_content(model=model, contents=parts, config=cfg), 100 if models is REASON else 45)
+            r = await asyncio.wait_for(client.aio.models.generate_content(model=model, contents=parts, config=cfg), wait)
             if r.parsed is not None:
                 return r.parsed
             print(f"gemini {model}: no structured result", flush=True)
@@ -356,8 +373,8 @@ def case_tools(cid, c, st):
 async def run_agent(cid, c, st):
     """Gemini plans its own investigation: it decides which tools to call and in what order, then writes its assessment."""
     tools = case_tools(cid, c, st)
-    cfg = types.GenerateContentConfig(
-        tools=tools, temperature=0, http_options=types.HttpOptions(timeout=120_000),
+    base = dict(
+        tools=tools, temperature=0, http_options=types.HttpOptions(timeout=(REASON_WAIT_S + 20) * 1000),
         automatic_function_calling=types.AutomaticFunctionCallingConfig(maximum_remote_calls=12),
         system_instruction="You are the FairFreeze Case Agent at a bank. Investigate this account freeze with your tools "
         "before concluding: verify the request, trace the money, check where the money came from and went and where the account "
@@ -367,11 +384,12 @@ async def run_agent(cid, c, st):
         "that apply. You recommend; a human officer decides. Plain English, no em-dashes.")
     errors = []
     for model in REASON:
+        cfg = types.GenerateContentConfig(**base, thinking_config=thinking(model, AGENT_THINKING))
         st["live_steps"].clear()  # the page shows the steps of the model that is answering now
         try:
             # cap each model's whole investigation; a busy model must not leave the officer waiting
             r = await asyncio.wait_for(asyncio.to_thread(client.models.generate_content, model=model, config=cfg,
-                                                         contents=f"Investigate case {cid} and assess it."), 100)
+                                                         contents=f"Investigate case {cid} and assess it."), REASON_WAIT_S)
             steps = [{"tool": p.function_call.name, "args": dict(p.function_call.args or {})}
                      for h in (r.automatic_function_calling_history or []) for p in (h.parts or []) if p.function_call]
             return {"model": model, "steps": steps, "assessment": r.text or ""}

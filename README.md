@@ -26,7 +26,7 @@ FairFreeze is the desk a bank officer uses after a freeze.
 2. **Follow the money.** It works out how much of the scam money is really still in the account, holds that, and releases the rest. A money map shows where the money came from and went, city by city, and where the account is used from.
 3. **Hear the customer.** The customer gets a link in their own language, sees what is held and what is free, and uploads their side of the story.
 4. **Check the evidence.** Documents are compared with the bank's records, and with past cases at other banks, so a mule can't reuse the same fake chat.
-5. **Investigate and draft.** A Case Agent on Gemini 4 Argon decides which checks to run, writes up the case, and drafts the memo for the police and the letter for the customer. No letter goes to a likely mule; tipping one off is against the law.
+5. **Investigate and draft.** A Case Agent on Gemini 4 Carbon decides which checks to run, writes up the case, and drafts the memo for the police and the letter for the customer. No letter goes to a likely mule; tipping one off is against the law.
 6. **The officer decides.** Nothing is frozen or released by the AI. Every step is logged.
 
 Regulators get one number to compare banks: the **Proportionality Index**, money held divided by money really in dispute. In our first demo case it drops from 23.3x to 1.0x.
@@ -49,7 +49,7 @@ All data is synthetic. Every person, bank and account is made up.
 | Piece | Role |
 |---|---|
 | Gemini 3.5 Flash Lite on Vertex AI | Reads notices, chats and receipts into fixed structures. Fast and cheap. |
-| Gemini 4 Argon on Vertex AI | The Case Agent: picks its own tools, investigates, drafts the papers. |
+| Gemini 4 Carbon on Vertex AI | The Case Agent: picks its own tools, investigates, drafts the papers. |
 | `engine.py` | Every number and check: money tracing, evidence checks, reuse detection, plans. No model does arithmetic. |
 | `rules.json` | One rule pack per country (India, Thailand, Singapore). |
 | Cloud Run | The FastAPI app and background agent jobs. |
