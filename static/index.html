@@ -267,7 +267,7 @@ async function openCase(id) {
       <button id="b3">Use the sample evidence</button></div><div id="o3"></div></div>
 
     <div class="card"><h2><span class="n">4</span>Case Agent: investigate and draft</h2>
-      <p class="small muted">Gemini 4 Argon plans its own investigation with FairFreeze tools, then drafts the papers. Every number comes from the deterministic engine. A human officer signs.</p>
+      <p class="small muted">Gemini 4 Carbon plans its own investigation with FairFreeze tools, then drafts the papers. Every number comes from the deterministic engine. A human officer signs.</p>
       <button id="b4">Run the Case Agent</button><div id="o4"></div></div>
 
     <div class="card"><h2>Audit trail</h2><div id="audit"></div></div>`;
@@ -314,7 +314,7 @@ async function pollAgent(id) {
       if (c.agent_error) $("#o4").innerHTML = errBox(c.agent_error); else if (c.drafts) showDrafts(c.drafts, c);
       refresh(); return;
     }
-    $("#o4").innerHTML = `<p class="muted"><span class="spin"></span>Gemini 4 Argon is investigating. Tools it has chosen so far:</p>
+    $("#o4").innerHTML = `<p class="muted"><span class="spin"></span>Gemini 4 Carbon is investigating. Tools it has chosen so far:</p>
       <ol class="steps">${c.live_steps.map((s, i) => `<li>${i + 1}. ${esc(s)}()</li>`).join("")}</ol>`;
     await new Promise(r => setTimeout(r, 1500));
   }
